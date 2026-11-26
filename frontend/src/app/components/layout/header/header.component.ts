@@ -168,6 +168,9 @@ export class HeaderComponent {
     if (url.includes('/tasks')) {
       this.pageTitle = 'My Tasks';
       this.pageSubtitle = 'Organize, filter, search, and manage your complete task backlog.';
+    } else if (url.includes('/ai-center')) {
+      this.pageTitle = 'AI Productivity Center';
+      this.pageSubtitle = 'Smart task prioritization and personalized daily time-blocking powered by AI.';
     } else if (url.includes('/categories')) {
       this.pageTitle = 'Task Categories';
       this.pageSubtitle = 'Browse tasks categorized by project domain and life context.';

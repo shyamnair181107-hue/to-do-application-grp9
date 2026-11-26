@@ -5,6 +5,7 @@ import { DashboardComponent } from './components/pages/dashboard/dashboard.compo
 import { TaskListComponent } from './components/pages/task-list/task-list.component';
 import { CategoriesComponent } from './components/pages/categories/categories.component';
 import { SettingsComponent } from './components/pages/settings/settings.component';
+import { AiCenterComponent } from './components/pages/ai-center/ai-center.component';
 import { LoginComponent } from './components/pages/login/login.component';
 import { AdminLoginComponent } from './components/pages/admin-login/admin-login.component';
 import { AdminDashboardComponent } from './components/pages/admin-dashboard/admin-dashboard.component';
@@ -21,6 +22,7 @@ export const routes: Routes = [
   { path: 'dashboard', component: DashboardComponent, canActivate: [authGuard] },
   { path: 'tasks', component: TaskListComponent, canActivate: [authGuard] },
   { path: 'categories', component: CategoriesComponent, canActivate: [authGuard] },
+  { path: 'ai-center', component: AiCenterComponent, canActivate: [authGuard] },
   { path: 'settings', component: SettingsComponent, canActivate: [authGuard] },
 
   // Admin Portal Routes

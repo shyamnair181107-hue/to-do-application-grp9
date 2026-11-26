@@ -116,6 +116,24 @@ import { TaskCategory } from '../../../models/task.model';
             </div>
           </a>
 
+          <!-- AI Productivity Center -->
+          <a
+            routerLink="/ai-center"
+            routerLinkActive="bg-purple-50 text-[#5243E4] font-bold"
+            (click)="onNavClick()"
+            class="w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-xs font-semibold text-gray-600 hover:bg-gray-50 hover:text-gray-900 transition-colors"
+          >
+            <div class="flex items-center gap-2.5">
+              <svg class="w-4 h-4 text-[#5243E4]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"></path>
+              </svg>
+              <span>AI Center</span>
+            </div>
+            <span class="text-[10px] px-2 py-0.5 rounded-full font-bold bg-purple-100 text-[#5243E4]">
+              AI
+            </span>
+          </a>
+
           <!-- Settings -->
           <a
             routerLink="/settings"

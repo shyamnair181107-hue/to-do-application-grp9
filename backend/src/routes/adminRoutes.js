@@ -1,25 +1,25 @@
-const express = require('express');
-const router = express.Router();
 const adminController = require('../controllers/adminController');
 const { authenticateToken } = require('../middleware/authMiddleware');
 const { requireAdmin } = require('../middleware/roleMiddleware');
 
-// Enforce both authentication and administrator role on all admin routes
-router.use(authenticateToken);
-router.use(requireAdmin);
+async function adminRoutes(fastify) {
+  // Enforce both authentication and administrator role on all admin routes
+  fastify.addHook('onRequest', authenticateToken);
+  fastify.addHook('onRequest', requireAdmin);
 
-// Admin Dashboard & Overview
-router.get('/stats', adminController.getDashboardStats);
-router.get('/analytics/monthly', adminController.getMonthlyActivity);
-router.get('/analytics/status', adminController.getStatusDoughnut);
+  // Admin Dashboard & Overview
+  fastify.get('/stats', adminController.getDashboardStats);
+  fastify.get('/analytics/monthly', adminController.getMonthlyActivity);
+  fastify.get('/analytics/status', adminController.getStatusDoughnut);
 
-// Admin Task Auditing & Moderation
-router.get('/tasks', adminController.getAllTasks);
-router.patch('/tasks/:id/status', adminController.updateTaskStatus);
-router.delete('/tasks/:id', adminController.deleteTask);
+  // Admin Task Auditing & Moderation
+  fastify.get('/tasks', adminController.getAllTasks);
+  fastify.patch('/tasks/:id/status', adminController.updateTaskStatus);
+  fastify.delete('/tasks/:id', adminController.deleteTask);
 
-// Admin User Management
-router.get('/users', adminController.getAllUsers);
-router.get('/users/:userId/tasks', adminController.getUserTasks);
+  // Admin User Management
+  fastify.get('/users', adminController.getAllUsers);
+  fastify.get('/users/:userId/tasks', adminController.getUserTasks);
+}
 
-module.exports = router;
+module.exports = adminRoutes;

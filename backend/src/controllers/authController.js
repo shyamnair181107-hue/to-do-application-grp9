@@ -37,147 +37,131 @@ function formatUserResponse(user) {
 }
 
 const authController = {
-  async register(req, res, next) {
-    try {
-      const { fullName, email, password } = req.body;
+  async register(request, reply) {
+    const { fullName, email, password } = request.body;
 
-      const existingUser = await userModel.findByEmail(email);
-      if (existingUser) {
-        return res.status(409).json({
-          success: false,
-          message: 'An account with this email address already exists.',
-        });
-      }
-
-      const saltRounds = 10;
-      const passwordHash = await bcrypt.hash(password, saltRounds);
-
-      const firstName = fullName.trim().split(' ')[0] || 'User';
-      const avatar = firstName[0].toUpperCase();
-
-      const newUser = await userModel.create({
-        name: firstName,
-        fullName: fullName.trim(),
-        email: email.trim().toLowerCase(),
-        passwordHash,
-        role: 'user',
-        title: 'Product Member',
-        department: 'Product',
-        avatar,
+    const existingUser = await userModel.findByEmail(email);
+    if (existingUser) {
+      return reply.code(409).send({
+        success: false,
+        message: 'An account with this email address already exists.',
       });
-
-      // Automatically seed default categories for the new user
-      await categoryModel.seedDefaultCategories(newUser.id);
-
-      const token = generateToken(newUser);
-
-      res.status(201).json({
-        success: true,
-        message: `Account created successfully! Welcome, ${newUser.name}.`,
-        token,
-        user: formatUserResponse(newUser),
-      });
-    } catch (error) {
-      next(error);
     }
+
+    const saltRounds = 10;
+    const passwordHash = await bcrypt.hash(password, saltRounds);
+
+    const firstName = fullName.trim().split(' ')[0] || 'User';
+    const avatar = firstName[0].toUpperCase();
+
+    const newUser = await userModel.create({
+      name: firstName,
+      fullName: fullName.trim(),
+      email: email.trim().toLowerCase(),
+      passwordHash,
+      role: 'user',
+      title: 'Product Member',
+      department: 'Product',
+      avatar,
+    });
+
+    // Automatically seed default categories for the new user
+    await categoryModel.seedDefaultCategories(newUser.id);
+
+    const token = generateToken(newUser);
+
+    return reply.code(201).send({
+      success: true,
+      message: `Account created successfully! Welcome, ${newUser.name}.`,
+      token,
+      user: formatUserResponse(newUser),
+    });
   },
 
-  async login(req, res, next) {
-    try {
-      const { email, password } = req.body;
+  async login(request, reply) {
+    const { email, password } = request.body;
 
-      const user = await userModel.findByEmail(email);
-      if (!user) {
-        return res.status(401).json({
-          success: false,
-          message: 'Invalid email or password.',
-        });
-      }
-
-      const isMatch = await bcrypt.compare(password, user.password_hash);
-      if (!isMatch) {
-        return res.status(401).json({
-          success: false,
-          message: 'Invalid email or password.',
-        });
-      }
-
-      if (user.status === 'Inactive') {
-        return res.status(403).json({
-          success: false,
-          message: 'Your account is currently inactive. Please contact support.',
-        });
-      }
-
-      const token = generateToken(user);
-
-      res.status(200).json({
-        success: true,
-        message: `Welcome back, ${user.name}!`,
-        token,
-        user: formatUserResponse(user),
+    const user = await userModel.findByEmail(email);
+    if (!user) {
+      return reply.code(401).send({
+        success: false,
+        message: 'Invalid email or password.',
       });
-    } catch (error) {
-      next(error);
     }
+
+    const isMatch = await bcrypt.compare(password, user.password_hash);
+    if (!isMatch) {
+      return reply.code(401).send({
+        success: false,
+        message: 'Invalid email or password.',
+      });
+    }
+
+    if (user.status === 'Inactive') {
+      return reply.code(403).send({
+        success: false,
+        message: 'Your account is currently inactive. Please contact support.',
+      });
+    }
+
+    const token = generateToken(user);
+
+    return reply.code(200).send({
+      success: true,
+      message: `Welcome back, ${user.name}!`,
+      token,
+      user: formatUserResponse(user),
+    });
   },
 
-  async adminLogin(req, res, next) {
-    try {
-      const { email, password } = req.body;
+  async adminLogin(request, reply) {
+    const { email, password } = request.body;
 
-      const user = await userModel.findByEmail(email);
-      if (!user) {
-        return res.status(401).json({
-          success: false,
-          message: 'Invalid administrative credentials.',
-        });
-      }
-
-      const isMatch = await bcrypt.compare(password, user.password_hash);
-      if (!isMatch) {
-        return res.status(401).json({
-          success: false,
-          message: 'Invalid administrative credentials.',
-        });
-      }
-
-      if (user.role !== 'admin') {
-        return res.status(403).json({
-          success: false,
-          message: 'Access denied. Administrator privileges are required for this portal.',
-        });
-      }
-
-      const token = generateToken(user);
-
-      res.status(200).json({
-        success: true,
-        message: 'Admin authentication successful! Access granted.',
-        token,
-        user: formatUserResponse(user),
+    const user = await userModel.findByEmail(email);
+    if (!user) {
+      return reply.code(401).send({
+        success: false,
+        message: 'Invalid administrative credentials.',
       });
-    } catch (error) {
-      next(error);
     }
+
+    const isMatch = await bcrypt.compare(password, user.password_hash);
+    if (!isMatch) {
+      return reply.code(401).send({
+        success: false,
+        message: 'Invalid administrative credentials.',
+      });
+    }
+
+    if (user.role !== 'admin') {
+      return reply.code(403).send({
+        success: false,
+        message: 'Access denied. Administrator privileges are required for this portal.',
+      });
+    }
+
+    const token = generateToken(user);
+
+    return reply.code(200).send({
+      success: true,
+      message: 'Admin authentication successful! Access granted.',
+      token,
+      user: formatUserResponse(user),
+    });
   },
 
-  async getMe(req, res, next) {
-    try {
-      const user = await userModel.findById(req.user.id);
-      if (!user) {
-        return res.status(404).json({
-          success: false,
-          message: 'User profile not found.',
-        });
-      }
-      res.status(200).json({
-        success: true,
-        user: formatUserResponse(user),
+  async getMe(request, reply) {
+    const user = await userModel.findById(request.user.id);
+    if (!user) {
+      return reply.code(404).send({
+        success: false,
+        message: 'User profile not found.',
       });
-    } catch (error) {
-      next(error);
     }
+    return reply.code(200).send({
+      success: true,
+      user: formatUserResponse(user),
+    });
   },
 };
 

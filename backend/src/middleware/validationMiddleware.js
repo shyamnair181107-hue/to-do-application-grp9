@@ -1,5 +1,5 @@
-const validateRegister = (req, res, next) => {
-  const { email, password, fullName } = req.body;
+const validateRegister = async (request, reply) => {
+  const { email, password, fullName } = request.body || {};
   const errors = [];
 
   if (!fullName || typeof fullName !== 'string' || fullName.trim().length < 2) {
@@ -16,18 +16,16 @@ const validateRegister = (req, res, next) => {
   }
 
   if (errors.length > 0) {
-    return res.status(400).json({
+    return reply.code(400).send({
       success: false,
       message: 'Validation failed',
       errors,
     });
   }
-
-  next();
 };
 
-const validateLogin = (req, res, next) => {
-  const { email, password } = req.body;
+const validateLogin = async (request, reply) => {
+  const { email, password } = request.body || {};
   const errors = [];
 
   const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -40,18 +38,16 @@ const validateLogin = (req, res, next) => {
   }
 
   if (errors.length > 0) {
-    return res.status(400).json({
+    return reply.code(400).send({
       success: false,
       message: 'Validation failed',
       errors,
     });
   }
-
-  next();
 };
 
-const validateTask = (req, res, next) => {
-  const { title, priority, status } = req.body;
+const validateTask = async (request, reply) => {
+  const { title, priority, status } = request.body || {};
   const errors = [];
 
   if (!title || typeof title !== 'string' || title.trim().length < 2) {
@@ -69,29 +65,26 @@ const validateTask = (req, res, next) => {
   }
 
   if (errors.length > 0) {
-    return res.status(400).json({
+    return reply.code(400).send({
       success: false,
       message: 'Validation failed',
       errors,
     });
   }
-
-  next();
 };
 
-const validateCategory = (req, res, next) => {
-  const { name } = req.body;
+const validateCategory = async (request, reply) => {
+  const { name } = request.body || {};
   if (!name || typeof name !== 'string' || name.trim().length === 0) {
-    return res.status(400).json({
+    return reply.code(400).send({
       success: false,
       message: 'Category name is required.',
     });
   }
-  next();
 };
 
-const validateProfile = (req, res, next) => {
-  const { fullName, email } = req.body;
+const validateProfile = async (request, reply) => {
+  const { fullName, email } = request.body || {};
   const errors = [];
 
   if (fullName !== undefined && (typeof fullName !== 'string' || fullName.trim().length < 2)) {
@@ -104,14 +97,12 @@ const validateProfile = (req, res, next) => {
   }
 
   if (errors.length > 0) {
-    return res.status(400).json({
+    return reply.code(400).send({
       success: false,
       message: 'Validation failed',
       errors,
     });
   }
-
-  next();
 };
 
 module.exports = {

@@ -1,16 +1,16 @@
-const express = require('express');
-const router = express.Router();
 const authController = require('../controllers/authController');
 const { validateRegister, validateLogin } = require('../middleware/validationMiddleware');
 const { authenticateToken } = require('../middleware/authMiddleware');
 
-// Public Auth Endpoints
-router.post('/register', validateRegister, authController.register);
-router.post('/signup', validateRegister, authController.register); // Alias for signup
-router.post('/login', validateLogin, authController.login);
-router.post('/admin/login', validateLogin, authController.adminLogin);
+async function authRoutes(fastify) {
+  // Public Auth Endpoints
+  fastify.post('/register', { preHandler: validateRegister }, authController.register);
+  fastify.post('/signup', { preHandler: validateRegister }, authController.register);
+  fastify.post('/login', { preHandler: validateLogin }, authController.login);
+  fastify.post('/admin/login', { preHandler: validateLogin }, authController.adminLogin);
 
-// Protected Auth Endpoint
-router.get('/me', authenticateToken, authController.getMe);
+  // Protected Auth Endpoint
+  fastify.get('/me', { onRequest: authenticateToken }, authController.getMe);
+}
 
-module.exports = router;
+module.exports = authRoutes;

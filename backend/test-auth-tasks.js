@@ -1,10 +1,9 @@
 const http = require('http');
-const app = require('./src/app');
+const buildApp = require('./src/app');
 
-// Helper to make local requests to the express app without needing external networking
-function request(server, method, path, headers = {}, body = null) {
+function request(app, method, path, headers = {}, body = null) {
   return new Promise((resolve, reject) => {
-    const addr = server.address();
+    const addr = app.server.address();
     const options = {
       hostname: '127.0.0.1',
       port: addr.port,
@@ -44,11 +43,11 @@ function request(server, method, path, headers = {}, body = null) {
 
 async function runTests() {
   console.log('====================================================');
-  console.log('   TaskFlow Authentication & Task Verification Suite');
+  console.log('   TaskFlow Fastify Auth & Task Verification Suite');
   console.log('====================================================\n');
 
-  const server = http.createServer(app);
-  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const app = buildApp();
+  await app.listen({ port: 0, host: '127.0.0.1' });
   const testResults = [];
 
   function record(stepNumber, testName, passed, details) {
@@ -62,34 +61,30 @@ async function runTests() {
     const user1Email = `student_${timestamp}@college.edu`;
     const user2Email = `faculty_${timestamp}@college.edu`;
     let user1Token = null;
-    let user1Id = null;
     let user2Token = null;
-    let user2Id = null;
     let adminToken = null;
     let user1TaskId = null;
     let user2TaskId = null;
 
     // 1. User Registration
-    const regRes = await request(server, 'POST', '/api/auth/register', {}, {
+    const regRes = await request(app, 'POST', '/api/auth/register', {}, {
       fullName: 'Alice Student',
       email: user1Email,
       password: 'StrongPassword123!',
-      role: 'admin', // Attempt privilege escalation
+      role: 'admin',
     });
 
     const regPass = regRes.status === 201 &&
       regRes.body.success &&
-      regRes.body.user.role === 'user' && // Must NOT allow escalating to admin
+      regRes.body.user.role === 'user' &&
       Boolean(regRes.body.token);
 
     user1Token = regRes.body.token;
-    user1Id = regRes.body.user?.id;
-
     record(1, 'User Registration & Role Safeguard', regPass,
       `Status ${regRes.status}. Role: ${regRes.body.user?.role} (Escalation blocked). Token generated.`);
 
     // 2. User Login
-    const loginRes = await request(server, 'POST', '/api/auth/login', {}, {
+    const loginRes = await request(app, 'POST', '/api/auth/login', {}, {
       email: user1Email,
       password: 'StrongPassword123!',
     });
@@ -103,7 +98,7 @@ async function runTests() {
       `Status ${loginRes.status}. Authenticated as ${loginRes.body.user?.email}`);
 
     // 3. Admin Login
-    const adminRes = await request(server, 'POST', '/api/auth/admin/login', {}, {
+    const adminRes = await request(app, 'POST', '/api/auth/admin/login', {}, {
       email: 'admin@taskflow.dev',
       password: 'admin123',
     });
@@ -114,18 +109,17 @@ async function runTests() {
       Boolean(adminRes.body.token);
 
     adminToken = adminRes.body.token;
-
     record(3, 'Admin Login & Role Verification', adminPass,
       `Status ${adminRes.status}. Verified Admin: ${adminRes.body.user?.email} (${adminRes.body.user?.role})`);
 
     // 4. Invalid Login Handling
-    const badPassRes = await request(server, 'POST', '/api/auth/login', {}, {
+    const badPassRes = await request(app, 'POST', '/api/auth/login', {}, {
       email: user1Email,
       password: 'WrongPassword999!',
     });
 
-    const badAdminRes = await request(server, 'POST', '/api/auth/admin/login', {}, {
-      email: user1Email, // Normal user trying admin portal
+    const badAdminRes = await request(app, 'POST', '/api/auth/admin/login', {}, {
+      email: user1Email,
       password: 'StrongPassword123!',
     });
 
@@ -146,18 +140,17 @@ async function runTests() {
       `Admin with role='${adminRoleVal}' resolves target route '${adminRoute}'`);
 
     // 7. Unauthorized Admin Access Prevention
-    const unauthRes = await request(server, 'GET', '/api/admin/tasks', {
-      Authorization: `Bearer ${user1Token}`, // Normal user token
+    const unauthRes = await request(app, 'GET', '/api/admin/tasks', {
+      Authorization: `Bearer ${user1Token}`,
     });
-
-    const noTokenRes = await request(server, 'GET', '/api/admin/tasks'); // No token
+    const noTokenRes = await request(app, 'GET', '/api/admin/tasks');
 
     const preventAdminPass = unauthRes.status === 403 && noTokenRes.status === 401;
     record(7, 'Unauthorized Admin API Prevention', preventAdminPass,
       `User token rejected with 403 Forbidden. No token rejected with 401 Unauthorized.`);
 
     // 8. Task Creation (User 1)
-    const createTaskRes = await request(server, 'POST', '/api/tasks', {
+    const createTaskRes = await request(app, 'POST', '/api/tasks', {
       Authorization: `Bearer ${user1Token}`,
     }, {
       title: 'Complete Operating Systems Lab Assignment',
@@ -177,22 +170,17 @@ async function runTests() {
       `Status ${createTaskRes.status}. Created Task ID #${user1TaskId} ("${createTaskRes.body.task?.title}")`);
 
     // 9. Task Retrieval (Empty list for new user & accurate list for owner)
-    // Register User 2
-    const reg2Res = await request(server, 'POST', '/api/auth/register', {}, {
+    const reg2Res = await request(app, 'POST', '/api/auth/register', {}, {
       fullName: 'Bob Faculty',
       email: user2Email,
       password: 'StrongPassword456!',
     });
     user2Token = reg2Res.body.token;
-    user2Id = reg2Res.body.user?.id;
 
-    // User 2 fetches tasks -> must be EMPTY (no demo tasks!)
-    const user2InitialTasksRes = await request(server, 'GET', '/api/tasks', {
+    const user2InitialTasksRes = await request(app, 'GET', '/api/tasks', {
       Authorization: `Bearer ${user2Token}`,
     });
-
-    // User 1 fetches tasks -> must have exactly 1 task
-    const user1TasksRes = await request(server, 'GET', '/api/tasks', {
+    const user1TasksRes = await request(app, 'GET', '/api/tasks', {
       Authorization: `Bearer ${user1Token}`,
     });
 
@@ -204,7 +192,7 @@ async function runTests() {
       `New User 2 starts with 0 tasks (count: ${user2InitialTasksRes.body.tasks?.length}). User 1 has 1 task.`);
 
     // 10. Task Update and Completion
-    const updateRes = await request(server, 'PUT', `/api/tasks/${user1TaskId}`, {
+    const updateRes = await request(app, 'PUT', `/api/tasks/${user1TaskId}`, {
       Authorization: `Bearer ${user1Token}`,
     }, {
       title: 'Complete Operating Systems Lab Assignment - Updated',
@@ -219,8 +207,7 @@ async function runTests() {
       `Status ${updateRes.status}. Updated status to 'Completed' (completed: ${updateRes.body.task?.completed})`);
 
     // 11. User-specific Task Isolation
-    // User 2 creates a task
-    const user2CreateRes = await request(server, 'POST', '/api/tasks', {
+    const user2CreateRes = await request(app, 'POST', '/api/tasks', {
       Authorization: `Bearer ${user2Token}`,
     }, {
       title: 'Prepare Midterm Exam Paper',
@@ -229,20 +216,15 @@ async function runTests() {
     });
     user2TaskId = user2CreateRes.body.task?.id;
 
-    // User 1 attempts to access User 2's task
-    const crossGetRes = await request(server, 'GET', `/api/tasks/${user2TaskId}`, {
+    const crossGetRes = await request(app, 'GET', `/api/tasks/${user2TaskId}`, {
       Authorization: `Bearer ${user1Token}`,
     });
-
-    // User 1 attempts to update User 2's task
-    const crossPutRes = await request(server, 'PUT', `/api/tasks/${user2TaskId}`, {
+    const crossPutRes = await request(app, 'PUT', `/api/tasks/${user2TaskId}`, {
       Authorization: `Bearer ${user1Token}`,
     }, {
       title: 'Hacked Title',
     });
-
-    // User 1 attempts to delete User 2's task
-    const crossDeleteRes = await request(server, 'DELETE', `/api/tasks/${user2TaskId}`, {
+    const crossDeleteRes = await request(app, 'DELETE', `/api/tasks/${user2TaskId}`, {
       Authorization: `Bearer ${user1Token}`,
     });
 
@@ -251,14 +233,13 @@ async function runTests() {
       crossDeleteRes.status === 404;
 
     record(11, 'Cross-User Task Privacy & Isolation', isolationPass,
-      `Access to foreign task denied: GET (status ${crossGetRes.status}), PUT (status ${crossPutRes.status}), DELETE (status ${crossDeleteRes.status})`);
+      `Access to foreign task denied: GET (${crossGetRes.status}), PUT (${crossPutRes.status}), DELETE (${crossDeleteRes.status})`);
 
     // 12. Task Deletion by Owner
-    const deleteRes = await request(server, 'DELETE', `/api/tasks/${user1TaskId}`, {
+    const deleteRes = await request(app, 'DELETE', `/api/tasks/${user1TaskId}`, {
       Authorization: `Bearer ${user1Token}`,
     });
-
-    const verifyDeletedRes = await request(server, 'GET', `/api/tasks/${user1TaskId}`, {
+    const verifyDeletedRes = await request(app, 'GET', `/api/tasks/${user1TaskId}`, {
       Authorization: `Bearer ${user1Token}`,
     });
 
@@ -267,12 +248,11 @@ async function runTests() {
       `Delete status ${deleteRes.status}. Subsequent lookup status ${verifyDeletedRes.status} (Not Found)`);
 
     // 13. Logout & Relogin Persistence
-    const reLoginRes = await request(server, 'POST', '/api/auth/login', {}, {
+    const reLoginRes = await request(app, 'POST', '/api/auth/login', {}, {
       email: user2Email,
       password: 'StrongPassword456!',
     });
-
-    const user2TasksAfterRelogin = await request(server, 'GET', '/api/tasks', {
+    const user2TasksAfterRelogin = await request(app, 'GET', '/api/tasks', {
       Authorization: `Bearer ${reLoginRes.body.token}`,
     });
 
@@ -284,7 +264,7 @@ async function runTests() {
       `User 2 re-authenticated. Preserved task: "${user2TasksAfterRelogin.body.tasks[0]?.title}"`);
 
     // 14. Admin Task Monitoring & Moderation
-    const adminViewTasksRes = await request(server, 'GET', '/api/admin/tasks', {
+    const adminViewTasksRes = await request(app, 'GET', '/api/admin/tasks', {
       Authorization: `Bearer ${adminToken}`,
     });
 
@@ -294,9 +274,8 @@ async function runTests() {
 
     record(14, 'Admin Centralized Oversight & Auditing', adminModerationPass,
       `Admin retrieved cross-user tasks (${adminViewTasksRes.body.tasks?.length} total). Monitored User 2 task.`);
-
   } finally {
-    server.close();
+    await app.close();
   }
 
   console.log('\n====================================================');

@@ -1,20 +1,18 @@
 const authorizeRoles = (...roles) => {
-  return (req, res, next) => {
-    if (!req.user) {
-      return res.status(401).json({
+  return async (request, reply) => {
+    if (!request.user) {
+      return reply.code(401).send({
         success: false,
         message: 'Authentication required.',
       });
     }
 
-    if (!roles.includes(req.user.role)) {
-      return res.status(403).json({
+    if (!roles.includes(request.user.role)) {
+      return reply.code(403).send({
         success: false,
-        message: `Forbidden. Role '${req.user.role}' is not authorized to access this resource.`,
+        message: `Forbidden. Role '${request.user.role}' is not authorized to access this resource.`,
       });
     }
-
-    next();
   };
 };
 

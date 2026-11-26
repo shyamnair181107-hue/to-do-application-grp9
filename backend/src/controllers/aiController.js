@@ -1,79 +1,119 @@
 const taskModel = require('../models/taskModel');
 const aiService = require('../services/aiService');
+const geminiService = require('../services/geminiService');
+
+const ALLOWED_FOCUS_MODES = ['balanced', 'deadline_first', 'quick_wins'];
+
+function mapAiPriorityToTaskPriority(priority) {
+  if (priority === 'Critical') return 'High';
+  if (['High', 'Medium', 'Low'].includes(priority)) return priority;
+  return null;
+}
 
 const aiController = {
-  async prioritizeTasks(req, res, next) {
-    try {
-      const { focusMode = 'balanced', categoryFilter = 'all' } = req.body || {};
-      const tasks = await taskModel.findByUserId(req.user.id);
-      const result = await aiService.prioritizeTasks(tasks, { focusMode, categoryFilter });
+  async prioritizeTasks(request, reply) {
+    const { focusMode = 'balanced', categoryFilter = 'all' } = request.body || {};
 
-      res.status(200).json({
-        success: true,
-        ...result,
+    if (!ALLOWED_FOCUS_MODES.includes(focusMode)) {
+      return reply.code(400).send({
+        success: false,
+        message: `Invalid focusMode. Must be one of: ${ALLOWED_FOCUS_MODES.join(', ')}`,
       });
-    } catch (error) {
-      next(error);
     }
+
+    const userTasks = await taskModel.findByUserId(request.user.id);
+    const result = await aiService.prioritizeTasks(userTasks, { focusMode, categoryFilter });
+
+    return reply.code(200).send({
+      success: true,
+      ...result,
+    });
   },
 
-  async generateDailyPlan(req, res, next) {
-    try {
-      const {
-        startHour = 9,
-        endHour = 18,
-        breakMinutes = 15,
-        energyPeak = 'morning',
-        focusMode = 'balanced',
-      } = req.body || {};
+  async generateDailyPlan(request, reply) {
+    const {
+      planDate,
+      startTime = '09:00',
+      endTime = '17:00',
+      breakMinutes = 15,
+      defaultTaskDurationMinutes = 45,
+    } = request.body || {};
 
-      const tasks = await taskModel.findByUserId(req.user.id);
-      const plan = await aiService.generateDailyPlan(tasks, {
-        startHour,
-        endHour,
-        breakMinutes,
-        energyPeak,
-        focusMode,
+    if (planDate !== undefined && !geminiService.DATE_REGEX.test(String(planDate))) {
+      return reply.code(400).send({
+        success: false,
+        message: 'planDate must be in YYYY-MM-DD format.',
       });
-
-      res.status(200).json({
-        success: true,
-        ...plan,
-      });
-    } catch (error) {
-      next(error);
     }
+
+    if (!geminiService.TIME_REGEX.test(String(startTime)) || !geminiService.TIME_REGEX.test(String(endTime))) {
+      return reply.code(400).send({
+        success: false,
+        message: 'startTime and endTime must be in 24-hour HH:MM format.',
+      });
+    }
+
+    const startMin = geminiService.parseTimeToMinutes(String(startTime));
+    const endMin = geminiService.parseTimeToMinutes(String(endTime));
+    if (endMin <= startMin) {
+      return reply.code(400).send({
+        success: false,
+        message: 'endTime must be later than startTime.',
+      });
+    }
+
+    const userTasks = await taskModel.findByUserId(request.user.id);
+    const plan = await aiService.generateDailyPlan(userTasks, {
+      planDate,
+      startTime,
+      endTime,
+      breakMinutes,
+      defaultTaskDurationMinutes,
+    });
+
+    return reply.code(200).send({
+      success: true,
+      ...plan,
+    });
   },
 
-  async applyPriorities(req, res, next) {
-    try {
-      const { updates } = req.body || {};
-      if (!Array.isArray(updates) || updates.length === 0) {
-        return res.status(400).json({
-          success: false,
-          message: 'Please provide an array of priority updates.',
-        });
-      }
+  async productivityInsights(request, reply) {
+    const userTasks = await taskModel.findByUserId(request.user.id);
+    const insights = await aiService.getProductivityInsights(userTasks);
 
-      const validPriorities = ['Low', 'Medium', 'High'];
-      const updatedTasks = [];
+    return reply.code(200).send({
+      success: true,
+      ...insights,
+    });
+  },
 
-      for (const item of updates) {
-        if (!item?.id || !validPriorities.includes(item.priority)) continue;
-        const updated = await taskModel.update(item.id, req.user.id, { priority: item.priority });
-        if (updated) {
-          updatedTasks.push(updated);
-        }
-      }
-
-      res.status(200).json({
-        success: true,
-        message: `Updated priority for ${updatedTasks.length} task(s).`,
-        updatedTasks,
+  async applyPriorities(request, reply) {
+    const { updates } = request.body || {};
+    if (!Array.isArray(updates) || updates.length === 0) {
+      return reply.code(400).send({
+        success: false,
+        message: 'Provide an array of { id, priority } updates.',
       });
-    } catch (error) {
-      next(error);
     }
+
+    const updatedTasks = [];
+    for (const item of updates) {
+      const mappedPriority = mapAiPriorityToTaskPriority(item?.priority);
+      if (!item?.id || !mappedPriority) continue;
+
+      const updated = await taskModel.update(item.id, request.user.id, {
+        priority: mappedPriority,
+      });
+      if (updated) {
+        updatedTasks.push(updated);
+      }
+    }
+
+    return reply.code(200).send({
+      success: true,
+      message: `Applied AI priority updates to ${updatedTasks.length} task(s).`,
+      updatedTasks,
+    });
   },
 };
 

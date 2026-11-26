@@ -85,246 +85,203 @@ const sampleTasks = [
 ];
 
 const taskController = {
-  async getTasks(req, res, next) {
-    try {
-      const filters = {
-        status: req.query.status,
-        priority: req.query.priority,
-        category: req.query.category,
-        search: req.query.search,
-        sortBy: req.query.sortBy,
-      };
+  async getTasks(request, reply) {
+    const filters = {
+      status: request.query.status,
+      priority: request.query.priority,
+      category: request.query.category,
+      search: request.query.search,
+      sortBy: request.query.sortBy,
+    };
 
-      const tasks = await taskModel.findByUserId(req.user.id, filters);
-      res.status(200).json({
-        success: true,
-        tasks,
-      });
-    } catch (error) {
-      next(error);
-    }
+    const tasks = await taskModel.findByUserId(request.user.id, filters);
+    return reply.code(200).send({
+      success: true,
+      tasks,
+    });
   },
 
-  async getTaskStats(req, res, next) {
-    try {
-      const stats = await taskModel.getStatsByUserId(req.user.id);
-      res.status(200).json({
-        success: true,
-        stats,
-      });
-    } catch (error) {
-      next(error);
-    }
+  async getTaskStats(request, reply) {
+    const stats = await taskModel.getStatsByUserId(request.user.id);
+    return reply.code(200).send({
+      success: true,
+      stats,
+    });
   },
 
-  async getTaskById(req, res, next) {
-    try {
-      const task = await taskModel.findById(req.params.id, req.user.id);
-      if (!task) {
-        return res.status(404).json({
-          success: false,
-          message: 'Task not found or access denied.',
-        });
-      }
-      res.status(200).json({
-        success: true,
-        task,
+  async getTaskById(request, reply) {
+    const task = await taskModel.findById(request.params.id, request.user.id);
+    if (!task) {
+      return reply.code(404).send({
+        success: false,
+        message: 'Task not found or access denied.',
       });
-    } catch (error) {
-      next(error);
     }
+    return reply.code(200).send({
+      success: true,
+      task,
+    });
   },
 
-  async createTask(req, res, next) {
-    try {
-      const { title, description, dueDate, priority, category, status } = req.body;
+  async createTask(request, reply) {
+    const { title, description, dueDate, priority, category, status } = request.body;
 
-      let categoryId = null;
-      if (category) {
-        const cat = await categoryModel.findOrCreate(req.user.id, category);
-        categoryId = cat.id;
-      }
-
-      const newTask = await taskModel.create({
-        userId: req.user.id,
-        categoryId,
-        title,
-        description,
-        status: status || 'Pending',
-        priority: priority || 'Medium',
-        dueDate: dueDate || null,
-      });
-
-      res.status(201).json({
-        success: true,
-        message: `Task "${newTask.title}" created successfully!`,
-        task: newTask,
-      });
-    } catch (error) {
-      next(error);
+    let categoryId = null;
+    if (category) {
+      const cat = await categoryModel.findOrCreate(request.user.id, category);
+      categoryId = cat.id;
     }
+
+    const newTask = await taskModel.create({
+      userId: request.user.id,
+      categoryId,
+      title,
+      description,
+      status: status || 'Pending',
+      priority: priority || 'Medium',
+      dueDate: dueDate || null,
+    });
+
+    return reply.code(201).send({
+      success: true,
+      message: `Task "${newTask.title}" created successfully!`,
+      task: newTask,
+    });
   },
 
-  async updateTask(req, res, next) {
-    try {
-      const { id } = req.params;
-      const { title, description, dueDate, priority, category, status, completed } = req.body;
+  async updateTask(request, reply) {
+    const { id } = request.params;
+    const { title, description, dueDate, priority, category, status, completed } = request.body;
 
-      const updates = {};
-      if (title !== undefined) updates.title = title;
-      if (description !== undefined) updates.description = description;
-      if (dueDate !== undefined) updates.dueDate = dueDate;
-      if (priority !== undefined) updates.priority = priority;
+    const updates = {};
+    if (title !== undefined) updates.title = title;
+    if (description !== undefined) updates.description = description;
+    if (dueDate !== undefined) updates.dueDate = dueDate;
+    if (priority !== undefined) updates.priority = priority;
 
-      if (status !== undefined) {
-        updates.status = status;
-      } else if (completed !== undefined) {
-        updates.status = completed ? 'Completed' : 'Pending';
-      }
-
-      if (category !== undefined) {
-        const cat = await categoryModel.findOrCreate(req.user.id, category);
-        updates.categoryId = cat.id;
-      }
-
-      const updated = await taskModel.update(id, req.user.id, updates);
-      if (!updated) {
-        return res.status(404).json({
-          success: false,
-          message: 'Task not found or access denied.',
-        });
-      }
-
-      res.status(200).json({
-        success: true,
-        message: 'Task updated successfully!',
-        task: updated,
-      });
-    } catch (error) {
-      next(error);
+    if (status !== undefined) {
+      updates.status = status;
+    } else if (completed !== undefined) {
+      updates.status = completed ? 'Completed' : 'Pending';
     }
+
+    if (category !== undefined) {
+      const cat = await categoryModel.findOrCreate(request.user.id, category);
+      updates.categoryId = cat.id;
+    }
+
+    const updated = await taskModel.update(id, request.user.id, updates);
+    if (!updated) {
+      return reply.code(404).send({
+        success: false,
+        message: 'Task not found or access denied.',
+      });
+    }
+
+    return reply.code(200).send({
+      success: true,
+      message: 'Task updated successfully!',
+      task: updated,
+    });
   },
 
-  async updateStatus(req, res, next) {
-    try {
-      const { id } = req.params;
-      const { status } = req.body;
+  async updateStatus(request, reply) {
+    const { id } = request.params;
+    const { status } = request.body || {};
 
-      const validStatuses = ['Pending', 'In Progress', 'Completed'];
-      if (!status || !validStatuses.includes(status)) {
-        return res.status(400).json({
-          success: false,
-          message: `Invalid status. Must be one of: ${validStatuses.join(', ')}`,
-        });
-      }
-
-      const updated = await taskModel.update(id, req.user.id, { status });
-      if (!updated) {
-        return res.status(404).json({
-          success: false,
-          message: 'Task not found or access denied.',
-        });
-      }
-
-      res.status(200).json({
-        success: true,
-        message: `Status updated to ${status}`,
-        task: updated,
+    const validStatuses = ['Pending', 'In Progress', 'Completed'];
+    if (!status || !validStatuses.includes(status)) {
+      return reply.code(400).send({
+        success: false,
+        message: `Invalid status. Must be one of: ${validStatuses.join(', ')}`,
       });
-    } catch (error) {
-      next(error);
     }
+
+    const updated = await taskModel.update(id, request.user.id, { status });
+    if (!updated) {
+      return reply.code(404).send({
+        success: false,
+        message: 'Task not found or access denied.',
+      });
+    }
+
+    return reply.code(200).send({
+      success: true,
+      message: `Status updated to ${status}`,
+      task: updated,
+    });
   },
 
-  async toggleComplete(req, res, next) {
-    try {
-      const { id } = req.params;
-      const task = await taskModel.findById(id, req.user.id);
-      if (!task) {
-        return res.status(404).json({
-          success: false,
-          message: 'Task not found or access denied.',
-        });
-      }
-
-      const nextStatus = task.completed ? 'Pending' : 'Completed';
-      const updated = await taskModel.update(id, req.user.id, { status: nextStatus });
-
-      res.status(200).json({
-        success: true,
-        message: `Task marked as ${nextStatus}`,
-        task: updated,
+  async toggleComplete(request, reply) {
+    const { id } = request.params;
+    const task = await taskModel.findById(id, request.user.id);
+    if (!task) {
+      return reply.code(404).send({
+        success: false,
+        message: 'Task not found or access denied.',
       });
-    } catch (error) {
-      next(error);
     }
+
+    const nextStatus = task.completed ? 'Pending' : 'Completed';
+    const updated = await taskModel.update(id, request.user.id, { status: nextStatus });
+
+    return reply.code(200).send({
+      success: true,
+      message: `Task marked as ${nextStatus}`,
+      task: updated,
+    });
   },
 
-  async deleteTask(req, res, next) {
-    try {
-      const { id } = req.params;
-      const deleted = await taskModel.delete(id, req.user.id);
-      if (!deleted) {
-        return res.status(404).json({
-          success: false,
-          message: 'Task not found or access denied.',
-        });
-      }
-
-      res.status(200).json({
-        success: true,
-        message: `Deleted "${deleted.title}"`,
+  async deleteTask(request, reply) {
+    const { id } = request.params;
+    const deleted = await taskModel.delete(id, request.user.id);
+    if (!deleted) {
+      return reply.code(404).send({
+        success: false,
+        message: 'Task not found or access denied.',
       });
-    } catch (error) {
-      next(error);
     }
+
+    return reply.code(200).send({
+      success: true,
+      message: `Deleted "${deleted.title}"`,
+    });
   },
 
-  async clearCompleted(req, res, next) {
-    try {
-      const count = await taskModel.clearCompleted(req.user.id);
-      res.status(200).json({
-        success: true,
-        message: count > 0 ? `Cleared ${count} completed task(s)` : 'No completed tasks to clear',
-        clearedCount: count,
-      });
-    } catch (error) {
-      next(error);
-    }
+  async clearCompleted(request, reply) {
+    const count = await taskModel.clearCompleted(request.user.id);
+    return reply.code(200).send({
+      success: true,
+      message: count > 0 ? `Cleared ${count} completed task(s)` : 'No completed tasks to clear',
+      clearedCount: count,
+    });
   },
 
-  async resetTasks(req, res, next) {
-    try {
-      // Clear existing user tasks
-      const db = require('../config/db');
-      await db.query('DELETE FROM tasks WHERE user_id = $1', [req.user.id]);
+  async resetTasks(request, reply) {
+    const db = require('../config/db');
+    await db.query('DELETE FROM tasks WHERE user_id = $1', [request.user.id]);
 
-      // Seed categories
-      await categoryModel.seedDefaultCategories(req.user.id);
+    await categoryModel.seedDefaultCategories(request.user.id);
 
-      // Seed sample tasks
-      for (const t of sampleTasks) {
-        const cat = await categoryModel.findOrCreate(req.user.id, t.category);
-        await taskModel.create({
-          userId: req.user.id,
-          categoryId: cat.id,
-          title: t.title,
-          description: t.description,
-          dueDate: t.dueDate,
-          priority: t.priority,
-          status: t.status,
-        });
-      }
-
-      const tasks = await taskModel.findByUserId(req.user.id);
-      res.status(200).json({
-        success: true,
-        message: 'Tasks reset to default sample dataset',
-        tasks,
+    for (const t of sampleTasks) {
+      const cat = await categoryModel.findOrCreate(request.user.id, t.category);
+      await taskModel.create({
+        userId: request.user.id,
+        categoryId: cat.id,
+        title: t.title,
+        description: t.description,
+        dueDate: t.dueDate,
+        priority: t.priority,
+        status: t.status,
       });
-    } catch (error) {
-      next(error);
     }
+
+    const tasks = await taskModel.findByUserId(request.user.id);
+    return reply.code(200).send({
+      success: true,
+      message: 'Tasks reset to default sample dataset',
+      tasks,
+    });
   },
 };
 

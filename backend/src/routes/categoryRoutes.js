@@ -1,14 +1,14 @@
-const express = require('express');
-const router = express.Router();
 const categoryController = require('../controllers/categoryController');
 const { authenticateToken } = require('../middleware/authMiddleware');
 const { validateCategory } = require('../middleware/validationMiddleware');
 
-router.use(authenticateToken);
+async function categoryRoutes(fastify) {
+  fastify.addHook('onRequest', authenticateToken);
 
-router.get('/', categoryController.getCategories);
-router.post('/', validateCategory, categoryController.createCategory);
-router.put('/:id', validateCategory, categoryController.updateCategory);
-router.delete('/:id', categoryController.deleteCategory);
+  fastify.get('/', categoryController.getCategories);
+  fastify.post('/', { preHandler: validateCategory }, categoryController.createCategory);
+  fastify.put('/:id', { preHandler: validateCategory }, categoryController.updateCategory);
+  fastify.delete('/:id', categoryController.deleteCategory);
+}
 
-module.exports = router;
+module.exports = categoryRoutes;

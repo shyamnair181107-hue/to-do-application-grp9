@@ -1,81 +1,105 @@
-import { Task, TaskCategory, TaskPriority, TaskStatus } from './task.model';
+import { TaskPriority, TaskStatus } from './task.model';
 
-export type FocusMode = 'balanced' | 'deadline-first' | 'quick-wins' | 'deep-work';
-export type EnergyPeak = 'morning' | 'afternoon' | 'evening';
-export type UrgencyTag = 'Overdue' | 'Due Today' | 'Due Soon' | 'Scheduled' | 'Flexible';
+export type FocusMode = 'balanced' | 'deadline_first' | 'quick_wins';
+export type AiRecommendedPriority = 'Critical' | 'High' | 'Medium' | 'Low';
+export type WorkloadLevel = 'Light' | 'Moderate' | 'Heavy' | 'Overloaded';
 
-export interface PrioritizedTask extends Task {
-  aiScore: number;
-  aiRank: number;
-  urgencyTag: UrgencyTag;
-  estimatedMinutes: number;
-  recommendedPriority: TaskPriority;
-  priorityMismatch: boolean;
-  aiReasoning: string;
-  suggestedAction: string;
-}
-
-export interface AiPrioritizeSummary {
-  totalActive: number;
-  totalCompleted: number;
+export interface AiTaskStats {
+  totalTasks: number;
+  activeCount: number;
+  completedCount: number;
   overdueCount: number;
   dueTodayCount: number;
-  highImpactCount: number;
-  quickWinsCount: number;
-  priorityAdjustmentsSuggested: number;
-  focusTip: string;
-  engineMode: string;
+}
+
+export interface PrioritizedTask {
+  taskId: string;
+  title: string;
+  description: string;
+  dueDate: string;
+  currentPriority: TaskPriority;
+  status: TaskStatus;
+  category: string;
+  recommendedPriority: AiRecommendedPriority;
+  urgencyAssessment: string;
+  explanation: string;
+  recommendedAction: string;
+  completionOrder: number;
+  priorityChanged: boolean;
 }
 
 export interface AiPrioritizeResponse {
   success: boolean;
-  focusMode: FocusMode;
+  engineMode: string;
+  model: string;
   generatedAt: string;
+  stats: AiTaskStats;
+  summary: string;
   prioritizedTasks: PrioritizedTask[];
-  summary: AiPrioritizeSummary;
 }
 
 export interface DailyPlanBlock {
-  id: string;
   type: 'task' | 'break';
-  startTime: string;
-  endTime: string;
-  durationMinutes: number;
-  taskId?: string;
-  title: string;
-  description?: string;
-  category?: TaskCategory;
-  priority?: TaskPriority;
-  recommendedPriority?: TaskPriority;
-  status?: TaskStatus;
-  dueDate?: string;
-  aiScore?: number;
-  urgencyTag?: UrgencyTag;
-  energyLevel: 'High' | 'Medium' | 'Low';
-  tip: string;
+  taskId: string | null;
+  taskName: string;
+  suggestedStartTime: string;
+  suggestedEndTime: string;
+  estimatedDurationMinutes: number;
+  recommendedPriority: AiRecommendedPriority;
+  reason: string;
 }
 
-export interface DailyPlanInsights {
-  totalPlannedMinutes: number;
-  breakMinutesTotal: number;
-  focusBlocksCount: number;
-  utilizationPercentage: number;
-  completionForecast: string;
-  coachingNote: string;
-  engineMode: string;
+export interface UnscheduledTask {
+  taskId: string;
+  taskName: string;
+  reason: string;
 }
 
 export interface AiDailyPlanResponse {
   success: boolean;
+  engineMode: string;
+  model: string;
+  generatedAt: string;
+  stats: AiTaskStats;
   planDate: string;
-  config: {
-    startHour: number;
-    endHour: number;
-    breakMinutes: number;
-    energyPeak: EnergyPeak;
-    focusMode: FocusMode;
-  };
+  startTime: string;
+  endTime: string;
+  availableHours: number;
+  breakMinutes: number;
+  dailyProductivityGoal: string;
+  durationAssumptionNote: string;
+  breakRecommendations: string[];
+  warnings: string[];
   schedule: DailyPlanBlock[];
-  unscheduledTasks: PrioritizedTask[];
-  dailyInsights: DailyPlanInsights;
+  unscheduledTasks: UnscheduledTask[];
+}
+
+export interface TopFocusTask {
+  taskId: string;
+  title: string;
+  recommendedPriority: AiRecommendedPriority;
+  reason: string;
+}
+
+export interface ImmediateAttentionTask {
+  taskId: string;
+  title: string;
+  dueDate: string;
+  urgencyReason: string;
+}
+
+export interface AiInsightsResponse {
+  success: boolean;
+  engineMode: string;
+  model: string;
+  generatedAt: string;
+  stats: AiTaskStats;
+  dailyGoal: string;
+  workloadLevel: WorkloadLevel;
+  workloadAssessment: string;
+  topThreeTasks: TopFocusTask[];
+  immediateAttention: ImmediateAttentionTask[];
+  taskManagementSuggestions: string[];
+  productivityTips: string[];
+  motivationalMessage: string;
 }

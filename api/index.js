@@ -1,3 +1,11 @@
-const app = require('../backend/src/app');
+const buildApp = require('../backend/src/app');
 
-module.exports = app;
+let app;
+
+module.exports = async (req, res) => {
+  if (!app) {
+    app = buildApp();
+    await app.ready();
+  }
+  app.server.emit('request', req, res);
+};

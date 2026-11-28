@@ -1,6 +1,6 @@
-import { Component, inject } from '@angular/core';
+import { Component, OnInit, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { RouterModule } from '@angular/router';
+import { Router, RouterModule } from '@angular/router';
 import { FormBuilder, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { AuthService } from '../../../services/auth.service';
 import { ToastService } from '../../../services/toast.service';
@@ -34,6 +34,16 @@ import { ToastService } from '../../../services/toast.service';
             </p>
           </div>
 
+          <!-- Inline Error Alert -->
+          @if (authService.authError(); as errorMsg) {
+            <div class="mb-4 p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-700 font-medium flex items-start gap-2">
+              <svg class="w-4 h-4 shrink-0 mt-0.5 text-rose-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+              </svg>
+              <span>{{ errorMsg }}</span>
+            </div>
+          }
+
           <!-- Form -->
           <form [formGroup]="authForm" (ngSubmit)="onSubmit()" class="space-y-4">
             <!-- Full Name (Sign Up only) -->
@@ -51,10 +61,14 @@ import { ToastService } from '../../../services/toast.service';
                   <input
                     type="text"
                     formControlName="fullName"
+                    (input)="authService.clearError()"
                     placeholder="Alex Morgan"
                     class="w-full pl-10 pr-4 py-2.5 bg-gray-50/60 focus:bg-white text-xs sm:text-sm rounded-xl border border-gray-200 focus:border-[#5243E4] focus:outline-none transition-all"
                   />
                 </div>
+                @if (authForm.get('fullName')?.touched && authForm.get('fullName')?.invalid) {
+                  <p class="mt-1 text-[11px] text-rose-600 font-medium">Full name is required (at least 2 characters).</p>
+                }
               </div>
             }
 
@@ -72,10 +86,14 @@ import { ToastService } from '../../../services/toast.service';
                 <input
                   type="email"
                   formControlName="email"
+                  (input)="authService.clearError()"
                   placeholder="alex.morgan@taskflow.dev"
                   class="w-full pl-10 pr-4 py-2.5 bg-gray-50/60 focus:bg-white text-xs sm:text-sm rounded-xl border border-gray-200 focus:border-[#5243E4] focus:outline-none transition-all"
                 />
               </div>
+              @if (authForm.get('email')?.touched && authForm.get('email')?.invalid) {
+                <p class="mt-1 text-[11px] text-rose-600 font-medium">Please enter a valid email address.</p>
+              }
             </div>
 
             <!-- Password -->
@@ -104,6 +122,7 @@ import { ToastService } from '../../../services/toast.service';
                 <input
                   [type]="showPassword ? 'text' : 'password'"
                   formControlName="password"
+                  (input)="authService.clearError()"
                   placeholder="••••••••"
                   class="w-full pl-10 pr-10 py-2.5 bg-gray-50/60 focus:bg-white text-xs sm:text-sm rounded-xl border border-gray-200 focus:border-[#5243E4] focus:outline-none transition-all"
                 />
@@ -124,17 +143,26 @@ import { ToastService } from '../../../services/toast.service';
                   }
                 </button>
               </div>
+              @if (authForm.get('password')?.touched && authForm.get('password')?.invalid) {
+                <p class="mt-1 text-[11px] text-rose-600 font-medium">Password is required (at least 6 characters).</p>
+              }
             </div>
 
             <!-- Submit Button -->
             <button
               type="submit"
-              class="w-full py-2.5 px-4 bg-[#5243E4] hover:bg-[#4332D4] active:scale-[0.99] text-white font-semibold text-xs sm:text-sm rounded-xl shadow-button flex items-center justify-center gap-2 transition-all cursor-pointer mt-2"
+              [disabled]="authService.isLoading()"
+              class="w-full py-2.5 px-4 bg-[#5243E4] hover:bg-[#4332D4] active:scale-[0.99] text-white font-semibold text-xs sm:text-sm rounded-xl shadow-button flex items-center justify-center gap-2 transition-all cursor-pointer mt-2 disabled:opacity-60"
             >
-              <span>{{ isSignUp ? 'Create Account' : 'Log In' }}</span>
-              <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.4" d="M14 5l7 7m0 0l-7 7m7-7H3"></path>
-              </svg>
+              @if (authService.isLoading()) {
+                <span class="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin"></span>
+                <span>{{ isSignUp ? 'Creating Account...' : 'Logging In...' }}</span>
+              } @else {
+                <span>{{ isSignUp ? 'Create Account' : 'Log In' }}</span>
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.4" d="M14 5l7 7m0 0l-7 7m7-7H3"></path>
+                </svg>
+              }
             </button>
           </form>
 
@@ -168,7 +196,8 @@ import { ToastService } from '../../../services/toast.service';
             <button
               type="button"
               (click)="onDemoLogin()"
-              class="text-xs text-[#5243E4] hover:text-[#4332D4] bg-purple-50 hover:bg-purple-100/70 px-3.5 py-1.5 rounded-xl transition-colors font-semibold border border-purple-200/60 cursor-pointer flex items-center gap-1.5"
+              [disabled]="authService.isLoading()"
+              class="text-xs text-[#5243E4] hover:text-[#4332D4] bg-purple-50 hover:bg-purple-100/70 px-3.5 py-1.5 rounded-xl transition-colors font-semibold border border-purple-200/60 cursor-pointer flex items-center gap-1.5 disabled:opacity-60"
             >
               <span>⚡ Instant 1-Click Demo Login</span>
             </button>
@@ -182,7 +211,7 @@ import { ToastService } from '../../../services/toast.service';
               Already have an account?
               <button
                 type="button"
-                (click)="isSignUp = false"
+                (click)="toggleMode(false)"
                 class="font-bold text-[#5243E4] hover:underline cursor-pointer ml-1"
               >
                 Sign In
@@ -191,7 +220,7 @@ import { ToastService } from '../../../services/toast.service';
               Don't have an account?
               <button
                 type="button"
-                (click)="isSignUp = true"
+                (click)="toggleMode(true)"
                 class="font-bold text-[#5243E4] hover:underline cursor-pointer ml-1"
               >
                 Create an account
@@ -213,10 +242,11 @@ import { ToastService } from '../../../services/toast.service';
     </div>
   `,
 })
-export class LoginComponent {
+export class LoginComponent implements OnInit {
   authService = inject(AuthService);
   toastService = inject(ToastService);
   private fb = inject(FormBuilder);
+  private router = inject(Router);
 
   isSignUp = false;
   showPassword = false;
@@ -227,18 +257,42 @@ export class LoginComponent {
     password: ['taskflow2026', [Validators.required, Validators.minLength(6)]],
   });
 
+  ngOnInit(): void {
+    this.authService.clearError();
+    if (this.authService.isAuthenticated()) {
+      this.router.navigate([this.authService.isAdmin() ? '/admin/dashboard' : '/dashboard']);
+    }
+  }
+
+  toggleMode(signUp: boolean): void {
+    this.isSignUp = signUp;
+    this.authService.clearError();
+    const fullNameCtrl = this.authForm.get('fullName');
+    if (signUp) {
+      fullNameCtrl?.setValidators([Validators.required, Validators.minLength(2)]);
+    } else {
+      fullNameCtrl?.clearValidators();
+    }
+    fullNameCtrl?.updateValueAndValidity();
+  }
+
   onSubmit(): void {
-    if (this.authForm.invalid) return;
+    if (this.authForm.invalid) {
+      this.authForm.markAllAsTouched();
+      this.toastService.show('Please enter valid credentials before continuing.', 'error');
+      return;
+    }
 
     const { fullName, email, password } = this.authForm.value;
     if (this.isSignUp) {
-      this.authService.signup(fullName || 'User', email, password);
+      this.authService.signup(fullName, email, password);
     } else {
       this.authService.login(email, password);
     }
   }
 
   onDemoLogin(): void {
+    this.toggleMode(false);
     this.authForm.patchValue({
       email: 'alex.morgan@taskflow.dev',
       password: 'taskflow2026',
@@ -259,4 +313,3 @@ export class LoginComponent {
     }
   }
 }
-

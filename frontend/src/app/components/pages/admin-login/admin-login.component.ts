@@ -1,6 +1,6 @@
-import { Component, inject } from '@angular/core';
+import { Component, OnInit, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { RouterModule } from '@angular/router';
+import { Router, RouterModule } from '@angular/router';
 import { FormBuilder, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { AuthService } from '../../../services/auth.service';
 import { ToastService } from '../../../services/toast.service';
@@ -41,6 +41,16 @@ import { ToastService } from '../../../services/toast.service';
             </p>
           </div>
 
+          <!-- Inline Error Alert -->
+          @if (authService.authError(); as errorMsg) {
+            <div class="mb-4 p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-700 font-medium flex items-start gap-2">
+              <svg class="w-4 h-4 shrink-0 mt-0.5 text-rose-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+              </svg>
+              <span>{{ errorMsg }}</span>
+            </div>
+          }
+
           <!-- Form -->
           <form [formGroup]="adminForm" (ngSubmit)="onSubmit()" class="space-y-4">
             <!-- Email -->
@@ -57,10 +67,14 @@ import { ToastService } from '../../../services/toast.service';
                 <input
                   type="email"
                   formControlName="email"
+                  (input)="authService.clearError()"
                   placeholder="admin@taskflow.dev"
                   class="w-full pl-10 pr-4 py-2.5 bg-gray-50/60 focus:bg-white text-[#1E1B4B] placeholder-gray-400 text-xs sm:text-sm rounded-xl border border-gray-200 focus:border-[#5243E4] focus:outline-none transition-all"
                 />
               </div>
+              @if (adminForm.get('email')?.touched && adminForm.get('email')?.invalid) {
+                <p class="mt-1 text-[11px] text-rose-600 font-medium">Please enter a valid admin email address.</p>
+              }
             </div>
 
             <!-- Password -->
@@ -78,6 +92,7 @@ import { ToastService } from '../../../services/toast.service';
                 <input
                   [type]="showPassword ? 'text' : 'password'"
                   formControlName="password"
+                  (input)="authService.clearError()"
                   placeholder="••••••••"
                   class="w-full pl-10 pr-10 py-2.5 bg-gray-50/60 focus:bg-white text-[#1E1B4B] placeholder-gray-400 text-xs sm:text-sm rounded-xl border border-gray-200 focus:border-[#5243E4] focus:outline-none transition-all"
                 />
@@ -98,17 +113,26 @@ import { ToastService } from '../../../services/toast.service';
                   }
                 </button>
               </div>
+              @if (adminForm.get('password')?.touched && adminForm.get('password')?.invalid) {
+                <p class="mt-1 text-[11px] text-rose-600 font-medium">Admin password is required (at least 6 characters).</p>
+              }
             </div>
 
             <!-- Submit Button -->
             <button
               type="submit"
-              class="w-full py-2.5 px-4 bg-[#5243E4] hover:bg-[#4332D4] active:scale-[0.99] text-white font-semibold text-xs sm:text-sm rounded-xl shadow-button flex items-center justify-center gap-2 transition-all cursor-pointer mt-2"
+              [disabled]="authService.isLoading()"
+              class="w-full py-2.5 px-4 bg-[#5243E4] hover:bg-[#4332D4] active:scale-[0.99] text-white font-semibold text-xs sm:text-sm rounded-xl shadow-button flex items-center justify-center gap-2 transition-all cursor-pointer mt-2 disabled:opacity-60"
             >
-              <span>Access Admin Dashboard</span>
-              <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.4" d="M14 5l7 7m0 0l-7 7m7-7H3"></path>
-              </svg>
+              @if (authService.isLoading()) {
+                <span class="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin"></span>
+                <span>Authenticating...</span>
+              } @else {
+                <span>Access Admin Dashboard</span>
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.4" d="M14 5l7 7m0 0l-7 7m7-7H3"></path>
+                </svg>
+              }
             </button>
           </form>
 
@@ -117,12 +141,13 @@ import { ToastService } from '../../../services/toast.service';
             <button
               type="button"
               (click)="onDemoAdminLogin()"
-              class="w-full py-2 px-3 text-xs text-[#5243E4] hover:text-[#4332D4] bg-purple-50 hover:bg-purple-100/80 rounded-xl transition-colors font-semibold border border-purple-200/80 cursor-pointer flex items-center justify-center gap-2"
+              [disabled]="authService.isLoading()"
+              class="w-full py-2 px-3 text-xs text-[#5243E4] hover:text-[#4332D4] bg-purple-50 hover:bg-purple-100/80 rounded-xl transition-colors font-semibold border border-purple-200/80 cursor-pointer flex items-center justify-center gap-2 disabled:opacity-60"
             >
               <span>⚡ Instant 1-Click Admin Demo Login</span>
             </button>
             <p class="text-[11px] text-gray-400 text-center">
-              Frontend demonstration with simulated admin session.
+              Verified against Fastify backend &amp; PostgreSQL admin role.
             </p>
           </div>
         </div>
@@ -141,10 +166,11 @@ import { ToastService } from '../../../services/toast.service';
     </div>
   `,
 })
-export class AdminLoginComponent {
+export class AdminLoginComponent implements OnInit {
   authService = inject(AuthService);
   toastService = inject(ToastService);
   private fb = inject(FormBuilder);
+  private router = inject(Router);
 
   showPassword = false;
 
@@ -153,14 +179,26 @@ export class AdminLoginComponent {
     password: ['admin123', [Validators.required, Validators.minLength(6)]],
   });
 
+  ngOnInit(): void {
+    this.authService.clearError();
+    if (this.authService.isAuthenticated()) {
+      this.router.navigate([this.authService.isAdmin() ? '/admin/dashboard' : '/dashboard']);
+    }
+  }
+
   onSubmit(): void {
-    if (this.adminForm.invalid) return;
+    if (this.adminForm.invalid) {
+      this.adminForm.markAllAsTouched();
+      this.toastService.show('Please enter valid administrative credentials.', 'error');
+      return;
+    }
 
     const { email, password } = this.adminForm.value;
     this.authService.loginAdmin(email, password);
   }
 
   onDemoAdminLogin(): void {
+    this.authService.clearError();
     this.adminForm.patchValue({
       email: 'admin@taskflow.dev',
       password: 'admin123',

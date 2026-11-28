@@ -2,8 +2,8 @@ import { Injectable, signal, computed, inject, effect } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { User, UserTaskStats } from '../models/user.model';
 import { Task, TaskStatus, AdminStats } from '../models/task.model';
-import { TaskService } from './task.service';
 import { AuthService } from './auth.service';
+import { ToastService } from './toast.service';
 import { environment } from '../../environments/environment';
 
 export interface MonthlyActivityPoint {
@@ -25,17 +25,19 @@ export interface StatusSlice {
 })
 export class AdminService {
   private http = inject(HttpClient);
-  private taskService = inject(TaskService);
   private authService = inject(AuthService);
+  private toastService = inject(ToastService);
 
-  // Directly leverage real application tasks & users (No mock or fake data generated)
-  tasks = computed<Task[]>(() => this.taskService.tasks());
+  tasks = signal<Task[]>([]);
   users = computed<User[]>(() => this.authService.registeredUsers());
 
   constructor() {
     effect(() => {
       if (this.authService.isAuthenticated() && this.authService.isAdmin()) {
         this.fetchAdminUsers();
+        this.fetchAdminTasks();
+      } else {
+        this.tasks.set([]);
       }
     });
   }
@@ -44,25 +46,43 @@ export class AdminService {
     this.http.get<{ success: boolean; users: any[] }>(`${environment.apiUrl}/admin/users`).subscribe({
       next: (res) => {
         if (res.users && Array.isArray(res.users)) {
-          const formatted: User[] = res.users.map((u: any) => ({
-            id: String(u.id),
-            name: u.name,
-            fullName: u.full_name || u.name,
-            email: u.email,
-            role: u.role || 'user',
-            title: u.title || 'Product Member',
-            department: u.department || 'Product',
-            status: u.status || 'Active',
-            joinedDate: u.created_at
-              ? new Date(u.created_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
-              : 'Jan 15, 2026',
-            avatar: u.avatar || (u.name ? u.name[0].toUpperCase() : 'U'),
-          }));
+          const formatted: User[] = res.users.map((item: any) => {
+            const u = item.user || item;
+            return {
+              id: String(u.id),
+              name: u.name,
+              fullName: u.fullName || u.full_name || u.name,
+              email: u.email,
+              role: u.role || 'user',
+              title: u.title || 'Product Member',
+              department: u.department || 'Product',
+              status: u.status || 'Active',
+              joinedDate:
+                u.joinedDate ||
+                (u.created_at
+                  ? new Date(u.created_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
+                  : 'Jan 15, 2026'),
+              avatar: u.avatar || (u.name ? u.name[0].toUpperCase() : 'U'),
+            };
+          });
           this.authService.registeredUsers.set(formatted);
         }
       },
       error: (err) => {
         console.warn('[AdminService] fetchAdminUsers failed:', err.message);
+      },
+    });
+  }
+
+  fetchAdminTasks(): void {
+    this.http.get<{ success: boolean; tasks: Task[] }>(`${environment.apiUrl}/admin/tasks`).subscribe({
+      next: (res) => {
+        if (Array.isArray(res.tasks)) {
+          this.tasks.set(res.tasks);
+        }
+      },
+      error: (err) => {
+        console.warn('[AdminService] fetchAdminTasks failed:', err.message);
       },
     });
   }
@@ -121,21 +141,21 @@ export class AdminService {
         label: 'Completed',
         count: completed,
         percentage: Math.round((completed / total) * 100),
-        color: '#10B981', // emerald-500
+        color: '#10B981',
         dotColor: 'bg-emerald-500',
       },
       {
         label: 'In Progress',
         count: inProgress,
         percentage: Math.round((inProgress / total) * 100),
-        color: '#5243E4', // primary purple
+        color: '#5243E4',
         dotColor: 'bg-[#5243E4]',
       },
       {
         label: 'Pending',
         count: pending,
         percentage: Math.round((pending / total) * 100),
-        color: '#94A3B8', // slate-400
+        color: '#94A3B8',
         dotColor: 'bg-slate-400',
       },
     ];
@@ -143,7 +163,7 @@ export class AdminService {
     return { slices, total, hasData: true };
   });
 
-  // Real Monthly Activity aggregation from actual task creation dates (No fabricated numbers)
+  // Real Monthly Activity aggregation from actual task creation dates
   monthlyActivity = computed<MonthlyActivityPoint[]>(() => {
     const list = this.tasks();
     if (list.length === 0) return [];
@@ -182,8 +202,7 @@ export class AdminService {
     const taskList = this.tasks();
 
     return userList.map((user) => {
-      // Find tasks assigned to this user, or assign to primary user if not explicitly mapped
-      const userTasks = taskList.filter((t) => t.userId === user.id || (!t.userId && user.role === 'user'));
+      const userTasks = taskList.filter((t) => t.userId === user.id);
       const totalTasks = userTasks.length;
       const completedTasks = userTasks.filter((t) => t.status === 'Completed').length;
       const pendingTasks = userTasks.filter((t) => t.status === 'Pending').length;
@@ -201,19 +220,41 @@ export class AdminService {
     });
   });
 
-  // Real admin actions modifying real application task state
+  // Real admin actions modifying system-wide tasks via /api/admin/tasks
   updateTaskStatus(taskId: string, newStatus: TaskStatus): void {
-    this.taskService.updateTask(taskId, {
-      status: newStatus,
-      completed: newStatus === 'Completed',
-    });
+    this.http
+      .patch<{ success: boolean; message: string; task: Task }>(
+        `${environment.apiUrl}/admin/tasks/${taskId}/status`,
+        { status: newStatus }
+      )
+      .subscribe({
+        next: (res) => {
+          if (res.task) {
+            this.tasks.update((prev) => prev.map((t) => (t.id === taskId ? res.task : t)));
+          }
+          this.toastService.show(res.message || `Task status updated to "${newStatus}"`, 'success');
+        },
+        error: (err) => {
+          this.toastService.show(err.error?.message || 'Failed to update task status.', 'error');
+        },
+      });
   }
 
   deleteTask(taskId: string): void {
-    this.taskService.deleteTask(taskId);
+    this.http
+      .delete<{ success: boolean; message: string }>(`${environment.apiUrl}/admin/tasks/${taskId}`)
+      .subscribe({
+        next: (res) => {
+          this.tasks.update((prev) => prev.filter((t) => t.id !== taskId));
+          this.toastService.show(res.message || 'Task deleted by administrator.', 'success');
+        },
+        error: (err) => {
+          this.toastService.show(err.error?.message || 'Failed to delete task.', 'error');
+        },
+      });
   }
 
   getUserTasks(userId: string): Task[] {
-    return this.tasks().filter((t) => t.userId === userId || (!t.userId && this.users().find((u) => u.id === userId)?.role === 'user'));
+    return this.tasks().filter((t) => t.userId === userId);
   }
 }

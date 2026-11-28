@@ -1,6 +1,6 @@
 import { Injectable, signal, computed, effect, inject } from '@angular/core';
 import { Router } from '@angular/router';
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { User } from '../models/user.model';
 import { ToastService } from './toast.service';
 import { environment } from '../../environments/environment';
@@ -42,6 +42,8 @@ export class AuthService {
   currentUser = signal<User>(this.loadUser());
   isAuthenticated = signal<boolean>(this.loadAuth());
   registeredUsers = signal<User[]>(this.loadRegisteredUsers());
+  isLoading = signal<boolean>(false);
+  authError = signal<string | null>(null);
 
   // Computed role checks
   isAdmin = computed(() => this.isAuthenticated() && this.currentUser()?.role === 'admin');
@@ -59,11 +61,15 @@ export class AuthService {
       }
     });
 
-    // Check token with backend on boot
+    // Validate persisted token with backend on boot
     const token = localStorage.getItem(this.TOKEN_KEY);
     if (token) {
       this.validateSessionWithBackend();
     }
+  }
+
+  clearError(): void {
+    this.authError.set(null);
   }
 
   private loadAuth(): boolean {
@@ -105,6 +111,35 @@ export class AuthService {
     });
   }
 
+  private clearSessionStorage(): void {
+    const user = this.currentUser();
+    localStorage.removeItem(this.TOKEN_KEY);
+    localStorage.removeItem(this.AUTH_KEY);
+    localStorage.removeItem(this.USER_KEY);
+    localStorage.removeItem('taskflow_ng_tasks_v20');
+    if (user?.id) {
+      localStorage.removeItem(`taskflow_ng_tasks_${user.id}`);
+    }
+    this.currentUser.set(this.emptyUser);
+    this.isAuthenticated.set(false);
+  }
+
+  private extractErrorMessage(err: HttpErrorResponse, fallback: string): string {
+    if (err.status === 0) {
+      return 'Unable to reach the authentication server. Please verify the backend is running and try again.';
+    }
+    if (Array.isArray(err.error?.errors) && err.error.errors.length > 0) {
+      return err.error.errors[0];
+    }
+    if (typeof err.error?.message === 'string' && err.error.message.trim()) {
+      return err.error.message;
+    }
+    if (err.status >= 500) {
+      return 'Server error occurred during authentication. Please try again shortly.';
+    }
+    return fallback;
+  }
+
   private validateSessionWithBackend(): void {
     this.http.get<{ success: boolean; user: User }>(`${this.API_URL}/me`).subscribe({
       next: (res) => {
@@ -114,23 +149,34 @@ export class AuthService {
           this.registerUserIfNew(res.user);
         }
       },
-      error: (err) => {
+      error: (err: HttpErrorResponse) => {
         if (err.status === 401 || err.status === 403) {
-          this.logout();
+          this.clearSessionStorage();
+          const url = this.router.url;
+          if (!url.includes('/login') && !url.includes('/admin/login')) {
+            this.toastService.show('Your session has expired. Please log in again.', 'info');
+            this.router.navigate([url.startsWith('/admin') ? '/admin/login' : '/login']);
+          }
         }
       },
     });
   }
 
   // Standard User Login via API
-  login(email: string, password?: string, fullName?: string): boolean {
+  login(email: string, password?: string): boolean {
+    if (this.isLoading()) return false;
+
     const payload = {
-      email: email.trim().toLowerCase(),
+      email: (email || '').trim().toLowerCase(),
       password: password || '',
     };
 
+    this.isLoading.set(true);
+    this.authError.set(null);
+
     this.http.post<AuthResponse>(`${this.API_URL}/login`, payload).subscribe({
       next: (res) => {
+        this.isLoading.set(false);
         if (res.token && res.user) {
           localStorage.setItem(this.TOKEN_KEY, res.token);
           this.currentUser.set(res.user);
@@ -144,10 +190,16 @@ export class AuthService {
           } else {
             this.router.navigate(['/dashboard']);
           }
+        } else {
+          const msg = 'Unexpected response from login server.';
+          this.authError.set(msg);
+          this.toastService.show(msg, 'error');
         }
       },
-      error: (err) => {
-        const errorMsg = err.error?.message || 'Login failed. Invalid email or password.';
+      error: (err: HttpErrorResponse) => {
+        this.isLoading.set(false);
+        const errorMsg = this.extractErrorMessage(err, 'Login failed. Invalid email or password.');
+        this.authError.set(errorMsg);
         this.toastService.show(errorMsg, 'error');
       },
     });
@@ -156,25 +208,37 @@ export class AuthService {
   }
 
   // Dedicated Admin Login via API
-  loginAdmin(email: string, password?: string, fullName?: string): boolean {
+  loginAdmin(email: string, password?: string): boolean {
+    if (this.isLoading()) return false;
+
     const payload = {
       email: (email || '').trim().toLowerCase(),
       password: password || '',
     };
 
+    this.isLoading.set(true);
+    this.authError.set(null);
+
     this.http.post<AuthResponse>(`${this.API_URL}/admin/login`, payload).subscribe({
       next: (res) => {
-        if (res.token && res.user) {
+        this.isLoading.set(false);
+        if (res.token && res.user && res.user.role === 'admin') {
           localStorage.setItem(this.TOKEN_KEY, res.token);
           this.currentUser.set(res.user);
           this.isAuthenticated.set(true);
           this.registerUserIfNew(res.user);
           this.toastService.show(res.message || 'Admin authentication successful! Access granted.', 'success');
           this.router.navigate(['/admin/dashboard']);
+        } else {
+          const msg = 'Access denied. Administrator privileges are required.';
+          this.authError.set(msg);
+          this.toastService.show(msg, 'error');
         }
       },
-      error: (err) => {
-        const errorMsg = err.error?.message || 'Administrative login failed. Access denied.';
+      error: (err: HttpErrorResponse) => {
+        this.isLoading.set(false);
+        const errorMsg = this.extractErrorMessage(err, 'Administrative login failed. Access denied.');
+        this.authError.set(errorMsg);
         this.toastService.show(errorMsg, 'error');
       },
     });
@@ -184,14 +248,20 @@ export class AuthService {
 
   // User Registration / Signup via API
   signup(fullName: string, email: string, password?: string): boolean {
+    if (this.isLoading()) return false;
+
     const payload = {
-      fullName: fullName.trim(),
-      email: email.trim().toLowerCase(),
+      fullName: (fullName || '').trim(),
+      email: (email || '').trim().toLowerCase(),
       password: password || '',
     };
 
+    this.isLoading.set(true);
+    this.authError.set(null);
+
     this.http.post<AuthResponse>(`${this.API_URL}/register`, payload).subscribe({
       next: (res) => {
+        this.isLoading.set(false);
         if (res.token && res.user) {
           localStorage.setItem(this.TOKEN_KEY, res.token);
           this.currentUser.set(res.user);
@@ -199,10 +269,16 @@ export class AuthService {
           this.registerUserIfNew(res.user);
           this.toastService.show(res.message || `Account created! Welcome, ${res.user.name}.`, 'success');
           this.router.navigate(['/dashboard']);
+        } else {
+          const msg = 'Unexpected response from registration server.';
+          this.authError.set(msg);
+          this.toastService.show(msg, 'error');
         }
       },
-      error: (err) => {
-        const errorMsg = err.error?.message || 'Registration failed.';
+      error: (err: HttpErrorResponse) => {
+        this.isLoading.set(false);
+        const errorMsg = this.extractErrorMessage(err, 'Registration failed.');
+        this.authError.set(errorMsg);
         this.toastService.show(errorMsg, 'error');
       },
     });
@@ -211,17 +287,8 @@ export class AuthService {
   }
 
   logout(redirectRoute?: string): void {
-    const user = this.currentUser();
-    localStorage.removeItem(this.TOKEN_KEY);
-    localStorage.removeItem(this.AUTH_KEY);
-    localStorage.removeItem(this.USER_KEY);
-    localStorage.removeItem('taskflow_ng_tasks_v20');
-    if (user?.id) {
-      localStorage.removeItem(`taskflow_ng_tasks_${user.id}`);
-    }
-
-    this.currentUser.set(this.emptyUser);
-    this.isAuthenticated.set(false);
+    this.clearSessionStorage();
+    this.clearError();
 
     const target = redirectRoute || '/login';
     this.toastService.show('You have been logged out.', 'info');
@@ -249,16 +316,7 @@ export class AuthService {
         this.toastService.show('Profile updated successfully!', 'success');
       },
       error: () => {
-        // Fallback for local update
-        this.currentUser.update((u) => ({
-          ...u,
-          fullName: name,
-          name: name.split(' ')[0],
-          email,
-          title: role,
-          avatar: name[0].toUpperCase(),
-        }));
-        this.toastService.show('Profile updated locally!', 'success');
+        this.toastService.show('Failed to update profile on server.', 'error');
       },
     });
   }
